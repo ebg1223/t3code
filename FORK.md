@@ -14,6 +14,8 @@ This repository is public. Never put customer names, project names, machine name
 
 Start work from `fork`, never from `main`. T3's own workflows are disabled in this repository; only [`fork.yml`](.github/workflows/fork.yml) runs.
 
+Pull requests go to this repository's `fork` branch. Name the repository explicitly (`gh -R ebg1223/t3code`), because tools default to T3's when a fork has an upstream. Never open issues, pull requests or comments on T3's repository unless a person asks for that one.
+
 ## Rules
 
 1. **Stock T3 must always be able to open the main database.** See [Data](#data).
@@ -77,6 +79,17 @@ The reviewer then:
 2. Reads the listed commits and answers three questions. Is T3 building something we have or plan? Does a change break one of our differences? Should we change `fork` now so the next stable merges cleanly?
 3. Opens a pull request into `fork` for anything worth changing now, or for a new stable. Never merges it.
 4. Runs `scripts/fork/sync.sh reviewed <sha>` with the commit the report ended at.
+
+## Planned
+
+What the daily review checks T3's commits against. Move a row to [Differences](#differences) when it ships.
+
+- **Captains.** One thread leads a group. The group has a goal, notes and tasks that people and agents can edit. Its view includes delegated tasks, which T3 keeps out of groups.
+- **Thread role and objective.** Optional, per thread, separate from T3's `/goal` and from the `role` of `delegate_task`.
+- **Lasting context.** The group goal and notes, and the thread's role and objective, reach the agent at start and again after compaction.
+- **Group tools.** MCP tools to message the captain, start a thread in the group, see the group's state and edit its notes and tasks. Waiting uses T3's wake on completion.
+- **Decision models.** One interface for models that return typed decisions with probabilities, with the provider chosen per project. First uses: whether a note change should interrupt a running thread, and whether a turn drifted from its thread's role or objective.
+- **Our own apps.** iPhone, iPad and Mac builds signed with our account, updated through Expo and TestFlight, with push notifications sent through Expo's push service.
 
 ## Differences
 
