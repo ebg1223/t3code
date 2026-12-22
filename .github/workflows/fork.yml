@@ -1,0 +1,152 @@
+# The fork's only workflow. T3's own are disabled in this repository; see FORK.md.
+# The build steps follow release.yml and release-desktop.yml, on GitHub's own runners.
+name: Fork
+
+on:
+  push:
+    branches: [fork]
+    tags: ["v*-fork.*"]
+  pull_request:
+    branches: [fork]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve versions
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          stable="$(<scripts/fork/stable-version)"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^"$stable"-fork\.[1-9][0-9]*$ ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match v$stable-fork.<n>."
+              exit 1
+            fi
+          else
+            version="$stable-fork.0.$RUN_NUMBER"
+          fi
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      # The public T3 Connect identifiers that T3's official builds use.
+      - name: Use T3 Connect's public config
+        run: cp .env.example .env
+
+      - name: Align package versions
+        run: node scripts/update-release-package-versions.ts "${{ steps.version.outputs.version }}"
+
+      - name: Build server and web client
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: |
+          vp run --filter t3 build
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+
+      - name: Build CLI executable
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build resource monitor
+        run: |
+          set -euo pipefail
+          target=x86_64-unknown-linux-gnu
+          rustup toolchain install stable --profile minimal --target "$target"
+          cargo +stable build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$target"
+          mkdir -p "$RUNNER_TEMP/resource-monitor/linux-x64"
+          cp "native/resource-monitor/target/$target/release/t3-resource-monitor" "$RUNNER_TEMP/resource-monitor/linux-x64/"
+
+      - name: Install patchelf
+        run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+
+      - name: Build archive
+        run: |
+          node scripts/build-cli-archive.ts --platform linux --arch x64 \
+            --version "${{ steps.version.outputs.version }}" \
+            --resource-monitor-dir "$RUNNER_TEMP/resource-monitor" \
+            --output-dir release-cli
+
+      - name: Smoke-test archive
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ steps.version.outputs.version }}"
+
+      - name: Check that stock T3 still opens the fork's data
+        env:
+          STABLE: ${{ steps.version.outputs.stable }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/rollback"
+          mkdir -p "$work"
+          release="https://github.com/pingdotgg/t3code/releases/download/v$STABLE"
+          archive="t3-$STABLE-linux-x64.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o "$work/$archive" "$release/$archive"
+          curl -fsSL --retry 5 --retry-all-errors -o "$work/SHA256SUMS" "$release/SHA256SUMS"
+          (cd "$work" && grep " $archive\$" SHA256SUMS | sha256sum -c -)
+          tar -xzf "$work/$archive" -C "$work"
+          tar -xzf "release-cli/t3-$VERSION-linux-x64.tar.gz" -C "$work"
+          node scripts/fork/rollback-check.ts \
+            --stock "$work/t3-$STABLE-linux-x64/t3" \
+            --fork "$work/t3-$VERSION-linux-x64/t3"
+
+      - name: Upload archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-linux-x64
+          path: release-cli/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: [linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-cli
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd release-cli
+          sha256sum t3-*.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Internal fork build. See FORK.md for the differences from T3 Code." \
+            t3-*.tar.gz SHA256SUMS
