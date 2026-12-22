@@ -40,6 +40,8 @@ T3 refuses to start on a database that holds a migration it does not know, and i
 
 Stop the server, start the stock release named in [`stable-version`](scripts/fork/stable-version) with the same T3 home, and that is all. `fork.sqlite` stays on disk unused, and the fork picks it up again if you return.
 
+A fork build updates only from this repository's releases, so installing stock through it needs T3's address: `T3CODE_RELEASE_BASE_URL=https://github.com/pingdotgg/t3code/releases/download t3 update <version>`.
+
 ## Running builds and dev builds
 
 We use T3 Code to build this fork, so keep three things apart:
@@ -95,6 +97,7 @@ What the daily review checks T3's commits against. Move a row to [Differences](#
 
 Newest last. Add a row in the same pull request as the change, and delete it when T3's version replaces ours.
 
-| Difference                       | T3 files edited                     | On stock T3   | Replaced when                          |
-| -------------------------------- | ----------------------------------- | ------------- | -------------------------------------- |
-| Fork rules, build and sync tools | `AGENTS.md` (one line to this file) | Nothing to do | Never; this is how the fork is managed |
+| Difference                                             | T3 files edited                                                                                                                                                                   | On stock T3                 | Replaced when                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------- |
+| Fork rules, build and sync tools                       | `AGENTS.md` (one line to this file)                                                                                                                                               | Nothing to do               | Never; this is how the fork is managed                     |
+| Updates come from this repository's releases, not T3's | `packages/shared/src/cliRelease.ts` (one line), and the addresses in `apps/server/src/cli/update.test.ts` and `apps/mobile/src/features/settings/environment-maintenance.test.ts` | Stock updates from T3 again | Never, unless T3 makes the release repository configurable |

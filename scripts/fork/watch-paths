@@ -23,3 +23,9 @@ packages/provider-core/src/server/runtimeInstructions.ts
 packages/shared/src/agentAwareness.ts
 packages/shared/src/cliRelease.ts
 scripts/build-cli-archive.ts
+.github/workflows/mobile-nitro-cd.yml
+apps/mobile-nitro/README.md
+apps/mobile-nitro/ios/ReactNitro
+apps/mobile-nitro/src/features/notifications
+apps/server/src/cloud/CloudMintKeys.ts
+docs/internals/18_client-parity.md
